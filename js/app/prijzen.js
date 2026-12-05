@@ -20,11 +20,13 @@ function scrPrices() {
   // ---- bron (Excel) ----
   const xlKnoppen = `${ui.normHandle ? `<button class="primary" data-act="normreload" title="Hetzelfde bestand opnieuw inlezen">↻ Opnieuw inlezen (${esc(ui.normHandle.name)})</button>` : ''}
       ${window.showOpenFilePicker ? `<button class="${ui.normHandle ? '' : 'primary'}" data-act="normpick">Excel-bestand kiezen…</button>` : `<label class="btn primary">Excel-bestand kiezen…<input type="file" accept=".xlsx,.xlsm" data-act="normxlsx" hidden></label>`}`;
+  // app → Excel: bestand met de normen/lijsten van de app; tools\Naar Excel.cmd zet ze in het normbestand
+  const naarXl = `<button data-act="naarexcel" title="Bewerkingen, spijltypes, afwerkingen, leuningprofielen en eigen normtijden van de app in het Excel-normbestand zetten">Naar Excel…</button>`;
   // gekoppelde versie: de normen staan in de app (tab Normtijden) en worden bijgewerkt met de gemeten tijden; Excel alleen nog eenmalig overnemen
   const bron = kpAan() ? `<div class="bron"><div><b>Arbeidsnormen (uren):</b> in de app – tab <i>Normtijden</i>, bij te werken met de gemeten tijden van de timer-app (scherm Koppeling).<div class="muted small">Laatst uit Excel overgenomen: ${esc(c.source)}. Wil je met het Excel-normbestand blijven werken, open dan de Excel-versie (map <code>met-excel</code>).</div></div>
-    <details class="kp-xl"><summary class="small">Eenmalig normen uit Excel overnemen…</summary><div class="row wrap">${xlKnoppen}</div></details></div>`
-    : `<div class="bron"><div><b>Arbeidsnormen (uren):</b> ${esc(c.source)}<div class="muted small">Uren voor treden, bomen, spil, leuning, spijltypes, bewerkingen, afwerkingen en montage komen uit het Excel-bestand. Nieuwe bewerking, spijltype of afwerking: voeg een regel toe in Excel en lees opnieuw in. Alle bedragen hieronder stelt u hier in.</div></div>
-    <div class="row wrap">${xlKnoppen}</div></div>`;
+    <details class="kp-xl"><summary class="small">Eenmalig normen uit Excel overnemen…</summary><div class="row wrap">${xlKnoppen}</div></details><div class="row wrap">${naarXl}</div></div>`
+    : `<div class="bron"><div><b>Arbeidsnormen (uren):</b> ${esc(c.source)}<div class="muted small">Uren voor treden, bomen, spil, leuning, spijltypes, bewerkingen, afwerkingen en montage komen uit het Excel-bestand. Een nieuwe bewerking maak je bij Bewerkingen. Nieuw spijltype of nieuwe afwerking: voeg een regel toe in Excel en lees opnieuw in. Alle bedragen hieronder stelt u hier in.</div></div>
+    <div class="row wrap">${xlKnoppen}${naarXl}</div></div>`;
   // ---- tarieven ----
   const tar = `<div class="tar-grid">
     <label>Uurtarief werkplaats <span>€ ${numIn('ctar', 'data-k="werk"', T.werk)}</span></label>
@@ -114,20 +116,31 @@ function scrPrices() {
     <div class="row wrap"><button class="primary small" data-act="baladd">+ Balustrade</button>
     <span class="muted small">Prijs per meter excl. leuning (de leuning heeft een eigen prijs per meter). Bouwbesluit: openingen maximaal 100 mm.</span></div>`;
   // ---- bewerkingen ----
-  const byOnd = new Map(); for (const b of c.bewerkingen) { const k = b.onderdeel || 'Overig'; if (!byOnd.has(k)) byOnd.set(k, []); byOnd.get(k).push(b); }
+  const byOnd = new Map(); for (const b of c.bewerkingen.filter(b => !b.uit)) { const k = b.onderdeel || 'Overig'; if (!byOnd.has(k)) byOnd.set(k, []); byOnd.get(k).push(b); }
   const tekOpts = (b) => `<option value="">automatisch (${esc(DW.LIB[DW.keyFor(Object.assign({}, b, { tek: '' }))].t)})</option>` + DW.list().map(([k, t]) => `<option value="${k}" ${b.tek === k ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  // wijzigen: naam, groep, eenheid en uren (eigen bewerking: gewoon getal; uit Excel: als eigen norm, blijft staan bij opnieuw inlezen)
+  const bwWijzig = (b) => ui.bewEdit !== b.id ? `<div class="bwrow"><button class="small" data-act="bewedit" data-v="${b.id}">Wijzigen</button><button class="small ghost" data-act="bewkopie" data-v="${b.id}">Kopie</button><button class="small ghost" data-act="bewdel" data-v="${b.id}">Verwijderen</button></div>`
+    : `<div class="bwedit"><label>Naam <input data-bind="cbew" data-id="${b.id}" data-f="naam" value="${esc(b.naam)}"></label>
+      <label>Onderdeel <input list="bew-ond" data-bind="cbew" data-id="${b.id}" data-f="onderdeel" value="${esc(b.onderdeel || '')}"></label>
+      <label>Eenheid <select data-bind="cbew" data-id="${b.id}" data-f="eenheid">${opts([...new Set([...BEW_EH, b.eenheid])], b.eenheid)}</select></label>
+      <label>Uren ${esc(b.eenheid)} ${b.eigen ? numIn('cbew', `data-id="${b.id}" data-f="u"`, b.u) : normIn('bew' + CO.NS + b.id)}</label>
+      <button class="small primary" data-act="bewedit" data-v="">Klaar</button></div>`;
   const bwCard = (b) => { const kost = CO.bewKost(c, b), s = CO.check(c, b.vast, kost, b.vastKost);
     return `<div class="bwcard ${s && s.teLaag ? 'bad' : ''}" data-bew="${b.id}">
       <div class="bwpic">${DW.forBew(b)}</div>
       <div class="bw-naam">${esc(b.naam)}</div>
-      <div class="bwrow muted">${esc(b.onderdeel)} · ${esc(b.eenheid)} · ${uren(b.u)} ${xl}</div>
+      <div class="bwrow muted">${esc(b.onderdeel || 'Overig')} · ${esc(b.eenheid)} · ${uren(b.u)} ${b.eigen || CO.normBronVan(c, 'bew' + CO.NS + b.id) ? '<span class="nbron hand">eigen</span>' : xl}</div>
       <div class="bwrow"><label>materiaal € ${numIn('cbew', `data-id="${b.id}" data-f="mat"`, b.mat)}</label></div>
       <div class="bwprice"><span class="muted small">kostprijs</span> <b>${eur(kost)}</b> <span>${esc(b.eenheid)}</span></div>
       ${vastCell('bew', b.id, s, kost)}
       <div class="bwrow"><select class="small" data-bind="cbew" data-id="${b.id}" data-f="tek" title="Tekening uit de bibliotheek">${tekOpts(b)}</select></div>
-      <div class="bwrow">${imgBtns('bew', b)}</div></div>`; };
-  const bew = [...byOnd.entries()].map(([ond, list]) => `<h4 class="bwgroup">${esc(ond)} <span class="muted small">${list.length}</span></h4><div class="bwgrid">${list.map(bwCard).join('')}</div>`).join('') +
-    `<p class="muted small">Nieuwe bewerking: regel toevoegen op blad Bewerkingen in Excel en opnieuw inlezen; daarna hier materiaalprijs, vaste prijs en tekening invullen.</p>`;
+      <div class="bwrow">${imgBtns('bew', b)}</div>
+      ${bwWijzig(b)}</div>`; };
+  const bwUit = c.bewerkingen.filter(b => b.uit);
+  const bew = `<datalist id="bew-ond">${[...new Set(c.bewerkingen.map(b => b.onderdeel || 'Overig'))].map(k => `<option value="${esc(k)}">`).join('')}</datalist>
+    <div class="row wrap"><button class="primary" data-act="bewnieuw">+ Nieuwe bewerking</button></div>` + [...byOnd.entries()].map(([ond, list]) => `<h4 class="bwgroup">${esc(ond)} <span class="muted small">${list.length}</span></h4><div class="bwgrid">${list.map(bwCard).join('')}</div>`).join('') +
+    (bwUit.length ? `<h4 class="bwgroup">Verwijderd <span class="muted small">niet meer te kiezen; telt nog mee in projecten waar hij in zit</span></h4><table class="tbl compact bwuit">${bwUit.map(b => `<tr><td>${esc(b.naam)}</td><td class="muted small">${bewGebruik(b.id)} ${bewGebruik(b.id) === 1 ? 'project' : 'projecten'}</td><td><button class="small" data-act="bewterug" data-v="${b.id}">Terugzetten</button></td></tr>`).join('')}</table>` : '') +
+    '<p class="muted small">Eigen bewerkingen en eigen namen, eenheden en uren blijven staan als je Excel opnieuw inleest.</p>';
   // ---- afwerkingen ----
   // gemeten dekking: uit de projecten waar het werkelijke verbruik (liters) is ingevuld bij Prijs → Nacalculatie afwerkmiddel
   const afw = `<table class="tbl ptable"><thead><tr><th>Afwerking ${xl}</th><th>Extra uren per m² ${xl}</th><th>Product</th><th>Prijs per liter</th><th>Dekking (m²/liter/laag)</th><th>Lagen</th><th title="Schuurpapier, kwasten, lappen">Klein materiaal per m²</th><th class="num">Materiaal per m²</th><th class="num">Kostprijs per m²</th></tr></thead><tbody>${c.afwerkingen.map(a => { const g = CO.afwGemeten(db, a), afwijkt = g && a.dekking > 0 && Math.abs(g.dekking / a.dekking - 1) > 0.1;
@@ -182,6 +195,12 @@ function scrPrices() {
     (in_('bes') ? card('bes', 'Beslag en hulpmiddelen', 'prijzen en standaardverbruik', bs) : '') +
     (in_('norm') ? card('norm', 'Overige normtijden', 'uit het Excel-bestand', norms) : '');
 }
+// bewerkingen beheren: eenheden, en in hoeveel projecten een bewerking gebruikt is (ook in configurator-varianten)
+const BEW_EH = ['per stuk', 'per tred', 'per m', 'per m²', 'per trap'];
+const bewGebruik = (id) => db.projects.filter(p => ((p.begroting || {}).bew || []).some(b => b.id === id) || ((p.config || {}).varianten || []).some(v => (v.extras || []).includes(id))).length;
+const bewFocus = (id) => { const el = document.querySelector(`.bwcard[data-bew="${id}"]`); if (el) { el.scrollIntoView({ block: 'center' }); const i = el.querySelector('[data-f=naam]'); if (i) { i.focus(); i.select(); } } };
+// naam die nog niet bestaat (Excel koppelt op naam)
+const bewNaam = (naam, zelf) => { const l = C().bewerkingen.filter(b => b.id !== zelf); let n = naam, i = 2; while (l.some(b => [b.naam, b.xlNaam].some(x => x && x.toLowerCase() === n.toLowerCase()))) n = naam + ' (' + i++ + ')'; return n; };
 // tabbladen Prijzen en normen: [sleutel, titel, kaarten]
 const PR_TABS = [['tar', 'Bedrijf en tarieven', ['tar']], ['bew', 'Bewerkingen', ['bew']], ['leun', 'Leuning en balustrade', ['leun', 'drag', 'balstd', 'bal', 'spijl']],
   ['spl', 'Spillen', ['spl']], ['afw', 'Afwerkingen', ['afw']], ['bes', 'Beslag', ['bes']], ['norm', 'Normtijden (Excel)', ['bron', 'norm']], ['alles', 'Alles', null]];
@@ -191,10 +210,30 @@ CLICK.push(function click_prijzen(a, t, v, p, e) {
   switch (a) {
     // ---- prijzen en normen ----
     case 'prtab': ui.prTab = v; render(); window.scrollTo(0, 0); break;
+    case 'bewbeheer': ui.screen = 'prijzen'; ui.prTab = 'bew'; ui.prZoek = ''; render(); window.scrollTo(0, 0); break;
+    case 'bewedit': ui.bewEdit = v || null; render(); if (v) bewFocus(v); break;
+    case 'bewnieuw': case 'bewkopie': {
+      const src = C().bewerkingen.find(x => x.id === v), b = { id: CO.uid('b'), naam: bewNaam(src ? src.naam + ' – kopie' : 'Nieuwe bewerking'), onderdeel: src ? src.onderdeel : 'Overig', eenheid: src ? src.eenheid : 'per stuk', u: src ? +src.u || 0 : 0, mat: src ? +src.mat || 0 : 0, eigen: true };
+      if (src) for (const k of ['vast', 'vastKost', 'tek', 'img']) if (src[k] !== undefined) b[k] = src[k];
+      C().bewerkingen.push(b); ui.bewEdit = b.id; ui.prZoek = ''; save(); render(); bewFocus(b.id); break;
+    }
+    case 'bewdel': {
+      const b = C().bewerkingen.find(x => x.id === v); if (!b) break; const n = bewGebruik(v);
+      if (!confirm(`"${b.naam}" verwijderen uit de keuzelijst?` + (n ? ` Hij zit in ${n} ${n === 1 ? 'project' : 'projecten'} en blijft daar meetellen.` : '') + ' Terugzetten kan onderaan bij Verwijderd.')) break;
+      b.uit = true; ui.bewEdit = null; save(); render(); break;
+    }
+    case 'bewterug': { const b = C().bewerkingen.find(x => x.id === v); if (b) { delete b.uit; save(); } render(); break; }
     case 'cafwmeet': { const a = C().afwerkingen.find(x => x.id === v), g = a && CO.afwGemeten(db, a); if (g) { a.dekking = Math.round(g.dekking * 10) / 10; ui.msg = { text: `Dekking van ${a.naam} nu ${f1(a.dekking)} m² per liter (gemeten).`, kind: 'ok' }; save(); } render(); break; }
     case 'cnormterug': CO.normTerug(C(), v); save(); render(); break;
     case 'cnormallesterug': for (const pad of Object.keys(C().normBron || {})) CO.normTerug(C(), pad); save(); render(); break;
     case 'normreset': if (confirm('Alle normen, prijzen, vaste prijzen en balustrades terugzetten naar de startwaarden?')) { db.cost = CO.defaults(); ui.msg = { text: 'Startwaarden teruggezet.', kind: 'ok' }; save(); } render(); break;
+    case 'naarexcel': {
+      // alleen de kosten-db (geen projecten): tools\Naar Excel.cmd zoekt het nieuwste bestand in Downloads
+      const c = C(), d = new Date(), z = (n) => String(n).padStart(2, '0');
+      ZP.store.download(`zaagplanner-naar-excel-${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}.json`, JSON.stringify({ soort: 'zaagplanner-naar-excel', gemaakt: d.toISOString(), cost: c }));
+      ui.msg = { text: 'Bestand gedownload. Sluit Excel en dubbelklik daarna in de map van de Zaagplanner op tools\\Naar Excel.cmd: dat zet bewerkingen, spijltypes, afwerkingen, leuningprofielen en de normtijden van de app in "Trap normen 11.xlsx" (eerst een reservekopie).', kind: 'ok' };
+      render(); break;
+    }
     case 'normpick': (async () => {
       // bestand kiezen en onthouden, zodat het later met één klik opnieuw ingelezen kan worden
       try { const [h] = await window.showOpenFilePicker({ types: [{ description: 'Excel', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx', '.xlsm'] } }] }); ui.normHandle = h; handleStore.set(h); await readNorms(await h.getFile()); }
@@ -260,7 +299,7 @@ CHANGE.push(function change_prijzen(b, t, p, part, numv) {
     case 'clogo': {
       // logo voor offerte en specificatiestaat: verkleind tot 900 px (wit achter doorzichtige delen)
       const fl = t.files && t.files[0]; t.value = ''; if (!fl) return 'skip';
-      ZP.drawings.shrink(fl, 900).then(src => { C().bedrijf.logo = src; ui.msg = { text: 'Logo opgeslagen; het staat op de offerte en de specificatiestaat.', kind: 'ok' }; save(); render(); })
+      ZP.drawings.shrink(fl, 900).then(ZP.drawings.trim).then(src => { C().bedrijf.logo = src; C().bedrijf.logoBijgesneden = true; ui.msg = { text: 'Logo opgeslagen; het staat op de offerte en de specificatiestaat.', kind: 'ok' }; save(); render(); })
         .catch(err => { ui.msg = { text: 'Logo niet gelezen: ' + err.message, kind: 'err' }; render(); });
       return 'skip';
     }
@@ -285,7 +324,12 @@ CHANGE.push(function change_prijzen(b, t, p, part, numv) {
       const b = C().balustrades.find(x => x.id === t.dataset.id); if (!b) break; const f = t.dataset.f;
       b[f] = f === 'onderslof' ? t.checked : f === 'tussen' ? numv(t.value) : t.value; break;
     }
-    case 'cbew': { const b = C().bewerkingen.find(x => x.id === t.dataset.id); if (b) b[t.dataset.f] = t.dataset.f === 'mat' ? numv(t.value) : t.value; break; }
+    case 'cbew': { const b = C().bewerkingen.find(x => x.id === t.dataset.id); if (!b) break; const f = t.dataset.f;
+      if (f === 'naam') { const n = t.value.trim(); if (n) { if (!b.eigen && !b.xlNaam) b.xlNaam = b.naam; b.naam = bewNaam(n, b.id); } }
+      else if (f === 'onderdeel') { b.onderdeel = t.value.trim() || 'Overig'; b.zelfO = true; }
+      else if (f === 'eenheid') { b.eenheid = t.value; b.zelfE = true; if (bewGebruik(b.id)) ui.msg = { text: `Let op: "${b.naam}" zit al in een project. De prijs rekent nu ${b.eenheid}, maar het ingevulde aantal in dat project verandert niet mee. Controleer het bij Uitvoering.`, kind: 'err' }; }
+      else b[f] = f === 'mat' || f === 'u' ? numv(t.value) : t.value;
+      break; }
     case 'cafw': { const a = C().afwerkingen.find(x => x.id === t.dataset.id); if (a) a[t.dataset.f] = ['naam', 'product'].includes(t.dataset.f) ? t.value : numv(t.value); break; }
     case 'cafwstd': C().afwStd[t.dataset.k] = t.value; break;
     case 'cbes': { const s = C().beslag.find(x => x.id === t.dataset.id); if (s) s[t.dataset.f] = ['prijs', 'std'].includes(t.dataset.f) ? numv(t.value) : t.value; break; }

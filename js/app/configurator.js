@@ -340,7 +340,7 @@ function cfStapVloeren(v) {
 }
 function cfStapExtras(v) {
   const c = C(), W = c.tarief.werk, g = new Map();
-  for (const b of c.bewerkingen) { const k = b.onderdeel || 'Overig'; if (!g.has(k)) g.set(k, []); g.get(k).push(b); }
+  for (const b of c.bewerkingen.filter(b => !b.uit || v.extras.includes(b.id))) { const k = b.onderdeel || 'Overig'; if (!g.has(k)) g.set(k, []); g.get(k).push(b); }
   // per onderdeel een groep met foto/tekening per bewerking; groep met keuzes staat open, de rest dicht
   const gekozen = v.extras.map(id => c.bewerkingen.find(b => b.id === id)).filter(Boolean);
   const kaart = (b) => { const on = v.extras.includes(b.id);

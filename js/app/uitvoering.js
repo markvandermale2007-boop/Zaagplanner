@@ -299,7 +299,7 @@ function uvOpties(p, r, sid = '') {
   const head = `<div class="ml-head">${foldBtn(fk, titel)}<h${sid ? 4 : 3}>${titel}</h${sid ? 4 : 3}><span class="muted small">${aan.length ? esc([...new Set(aan.map(bw => (c.bewerkingen.find(b => b.id === bw.id) || {}).naam).filter(Boolean))].join(' · ')) : 'speciale bewerkingen en extra\'s: tik aan wat erbij komt'}${alleenLijst ? ' · nieuwe opties kies je per trap' : ''}</span></div>`;
   const wrap = (inhoud) => sid ? `<div class="uv-trapdeel">${inhoud}</div>` : `<section class="card uv-opt">${inhoud}</section>`;
   if (folded(fk)) return wrap(head);
-  const g = new Map(); for (const b of c.bewerkingen) { const k = b.onderdeel || 'Overig'; if (!g.has(k)) g.set(k, []); g.get(k).push(b); }
+  const g = new Map(); for (const b of c.bewerkingen.filter(b => !b.uit || aan.some(x => x.id === b.id))) { const k = b.onderdeel || 'Overig'; if (!g.has(k)) g.set(k, []); g.get(k).push(b); }
   const tegels = alleenLijst ? '' : [...g.entries()].map(([k, l]) => `<div class="uv-rij"><div class="uv-lab">${esc(k)}</div><div class="uv-tegels klein">${l.map(b => { const on = aan.some(x => x.id === b.id);
     return `<button class="uv-tegel opt ${on ? 'on' : ''}" data-act="uvbew" data-v="${b.id}"${ds} aria-pressed="${on}" title="${esc(b.naam)} – ${on ? 'weghalen' : 'toevoegen (aantal uit de tekening)'}"><span class="uv-staal">${DW.forBew(b)}</span><b>${esc(b.naam)}</b><small>${eur(bewPrijs(b))} ${esc(b.eenheid)}</small></button>`; }).join('')}</div></div>`).join('');
   const lijst = aan.map(bw => { const b = c.bewerkingen.find(x => x.id === bw.id); if (!b) return '';
@@ -309,8 +309,8 @@ function uvOpties(p, r, sid = '') {
       <td class="num">${eur((+bw.n || 0) * bewPrijs(b))}</td><td><button class="ghost small" data-act="bbewdel" data-v="${bw.key}" title="Weghalen">✕</button></td></tr>`; }).join('');
   return wrap(`${head}${tegels}
     ${lijst ? `<table class="tbl compact uv-tbl uv-optlijst"><thead><tr><th>Gekozen</th><th>Aantal</th><th></th><th class="num">Prijs</th><th></th></tr></thead><tbody>${lijst}</tbody></table>` : ''}
-    ${alleenLijst ? '' : `<div class="uv-add"><b class="small">Met een eigen aantal toevoegen</b> <select id="bw-sel${suf}" data-bind="bwpick">${[...g.entries()].map(([k, l]) => `<optgroup label="${esc(k)}">${l.map(b => `<option value="${b.id}" ${ui.bwPick === b.id ? 'selected' : ''}>${esc(b.naam)} – ${eur(bewPrijs(b))} ${esc(b.eenheid)}${b.vast > 0 ? ' (vast)' : ''}</option>`).join('')}</optgroup>`).join('')}</select>
-      <input class="w4 num" id="bw-n${suf}" placeholder="aantal" title="Leeg = automatisch (bv. aantal treden bij 'per tred')"> <button class="small" data-act="${sid ? 'uvbewadd' : 'bbewadd'}"${ds}>+ Bewerking</button></div>`}`);
+    ${alleenLijst ? '' : `<div class="uv-add"><b class="small">Met een eigen aantal toevoegen</b> <select id="bw-sel${suf}" data-bind="bwpick">${[...g.entries()].map(([k, l]) => `<optgroup label="${esc(k)}">${l.filter(b => !b.uit).map(b => `<option value="${b.id}" ${ui.bwPick === b.id ? 'selected' : ''}>${esc(b.naam)} – ${eur(bewPrijs(b))} ${esc(b.eenheid)}${b.vast > 0 ? ' (vast)' : ''}</option>`).join('')}</optgroup>`).join('')}</select>
+      <input class="w4 num" id="bw-n${suf}" placeholder="aantal" title="Leeg = automatisch (bv. aantal treden bij 'per tred')"> <button class="small" data-act="${sid ? 'uvbewadd' : 'bbewadd'}"${ds}>+ Bewerking</button> <button class="small ghost" data-act="bewbeheer">Bewerkingen beheren…</button></div>`}`);
 }
 
 // ---------- rechts: wat het nu kost (de opbouw staat bij Prijs) ----------

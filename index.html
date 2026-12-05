@@ -45,27 +45,10 @@
 <script src="js/cloud.js"></script>
 <script src="js/sync.js"></script>
 <script src="js/werk.js"></script>
-<script src="js/app/core.js"></script>
-<script src="js/app/projecten.js"></script>
-<script src="js/app/importeren.js"></script>
-<script src="js/app/controleren.js"></script>
-<script src="js/app/hout.js"></script>
-<script src="js/app/indeling.js"></script>
-<script src="js/app/berekenen.js"></script>
-<script src="js/app/afdrukken.js"></script>
-<script src="js/app/materialen.js"></script>
-<script src="js/app/prijzen.js"></script>
-<script src="js/app/begroting.js"></script>
-<script src="js/app/spectekening.js"></script>
-<script src="js/app/houtopties.js"></script>
-<script src="js/app/offerte.js"></script>
-<script src="js/app/varianten.js"></script>
-<script src="js/app/uitvoering.js"></script>
-<script src="js/app/configurator.js"></script>
-<script src="js/app/schets.js"></script>
-<script src="js/app/opstelling.js"></script>
-<script src="js/app/koppeling.js"></script>
-<script src="js/app/events.js"></script>
+<script>
+  // schermen (js/app), in deze volgorde, pas nadat de gegevens uit de opslag zijn gelezen
+  ZP.store.laadApp('', ['core', 'projecten', 'importeren', 'controleren', 'hout', 'indeling', 'berekenen', 'afdrukken', 'materialen', 'prijzen', 'begroting', 'spectekening', 'houtopties', 'offerte', 'varianten', 'uitvoering', 'configurator', 'schets', 'opstelling', 'koppeling', 'events']);
+</script>
 <script>
   // offline werken (service worker) – alleen via http(s), niet bij openen vanaf schijf (file://)
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

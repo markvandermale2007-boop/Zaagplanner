@@ -21,6 +21,8 @@ ZP.layout = (function () {
   // Runtime-objecten (met polygonen en omhullenden) voor bewerken en tekenen.
   function hydrate(lay) {
     const pmap = new Map(lay.pieces.map(p => [p.id, p]));
+    // indelingen van vóór 1-12-2026 met zaagsnede 0 (zie nest.js MIN_KERF)
+    for (const p of lay.pieces) p.kerf = Math.max(N.MIN_KERF, p.kerf || 0);
     for (const p of lay.pieces) p.part = p.part || { type: p.type, nr: p.nr, side: p.side, stair: p.stair, id: p.pid };
     for (const b of lay.boards) for (const q of b.pl) place(q, pmap.get(q.piece), lay.rectMode);
     lay._pmap = pmap;
@@ -43,6 +45,15 @@ ZP.layout = (function () {
   // Regelcontrole van één plaatsing (voor slepen/draaien).
   function valid(board, q) {
     return N.inBoard(board, q.bb) && !N.collides(board, q.poly, q.bb, q.kerf, q) && noseOk(board, q);
+  }
+  // Liggen er delen echt op elkaar (meer dan 1 mm)? Tegen elkaar aan mag.
+  function overlap(lay) {
+    for (const b of lay.boards) for (let i = 0; i < b.pl.length; i++) for (let j = i + 1; j < b.pl.length; j++) {
+      const p = b.pl[i], q = b.pl[j];
+      if (Math.min(p.bb.x1, q.bb.x1) - Math.max(p.bb.x0, q.bb.x0) > 1 && Math.min(p.bb.y1, q.bb.y1) - Math.max(p.bb.y0, q.bb.y0) > 1
+        && G.polyDistance(p.poly, q.poly, 0) < 1e-6) return true;
+    }
+    return false;
   }
   // neus van een trede ligt op de juiste rand of op de middenlijn
   function noseOk(board, q) {
@@ -144,5 +155,5 @@ ZP.layout = (function () {
     return list;
   }
 
-  return { fromResult, hydrate, dehydrate, place, valid, noseOk, noseY, sawPlan, stats, purchaseList };
+  return { fromResult, hydrate, dehydrate, place, valid, overlap, noseOk, noseY, sawPlan, stats, purchaseList };
 })();

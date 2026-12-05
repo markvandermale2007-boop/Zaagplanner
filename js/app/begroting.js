@@ -55,7 +55,7 @@ function view3dCard(p, c) {
   const types = [...new Set(p.parts.filter(x => x.mesh && x.include !== false).map(x => x.type))].sort((a, b) => P.TYPES[a].order - P.TYPES[b].order);
   const selParts = p.parts.filter(x => sel.has(x.id));
   const bewOn = (pid) => (B.bew || []).filter(bw => (bw.parts || []).includes(pid));
-  const g = new Map(); for (const b of c.bewerkingen) { const k = b.onderdeel || 'Overig'; if (!g.has(k)) g.set(k, []); g.get(k).push(b); }
+  const g = new Map(); for (const b of c.bewerkingen.filter(b => !b.uit)) { const k = b.onderdeel || 'Overig'; if (!g.has(k)) g.set(k, []); g.get(k).push(b); }
   const bewSel = `<select id="v3-bew">${[...g.entries()].map(([k, l]) => `<optgroup label="${esc(k)}">${l.map(b => `<option value="${b.id}">${esc(b.naam)} – ${eur(bewPrijs(b))} ${esc(b.eenheid)}${b.vast > 0 ? ' (vast)' : ''}</option>`).join('')}</optgroup>`).join('')}</select>`;
   const info = selParts.length ? `<div class="v3sel"><b>${selParts.length} geselecteerd:</b> ${esc(selParts.slice(0, 8).map(x => x.dispName || x.name).join(', '))}${selParts.length > 8 ? ' …' : ''}</div>
       <div class="v3bews">${selParts.slice(0, 6).map(x => bewOn(x.id).map(bw => { const b = c.bewerkingen.find(y => y.id === bw.id); return b ? `<span class="v3chip">${DW.forBew(b, 'mini')}<span>${esc(x.dispName || x.name)}: ${esc(b.naam)}</span><button class="ghost small" data-act="v3rembew" data-v="${bw.key}|${x.id}" title="Weghalen bij dit onderdeel">✕</button></span>` : ''; }).join('')).join('')}</div>`
@@ -154,8 +154,13 @@ function scrBudget() {
   const secsHtml = makenHtml + overig.map(secHtml).join('');
   const houtSel = r.houtUitIndeling ? `<span class="small">Hout: <b>inkooplijst van de indeling</b> (variant ${esc((N.VARIANTS[p.variant || 'hout'] || {}).label || '')})</span>` : `<span class="small">Hout: <b>schatting</b> – <a href="#" data-act="go" data-v="indeling">bereken de indeling</a> voor de exacte inkooplijst</span>`;
   const sumRow = (lab, val, inp = '', cls = '') => `<tr class="${cls}"><td>${lab}</td><td>${inp}</td><td class="num">${val}</td></tr>`;
+  // uren zelf bijsturen: leeg = berekend uit de normen; ingevuld = dit aantal uren telt (verschil × tarief naar arbeid)
+  const UO = B.urenOvr || {}, uSet = (k) => UO[k] !== undefined && UO[k] !== '';
+  const urenIn = (k, calc) => `<input class="w4 num ${uSet(k) ? 'set' : ''}" data-bind="buren" data-k="${k}" value="${uSet(k) ? String(UO[k]).replace('.', ',') : ''}" placeholder="${f1(calc)}" title="Leeg = berekend uit de normtijden (${f1(calc)} u)"> u`;
+  const urenVal = (k, calc, cur) => uSet(k) ? `${f1(cur)} u <div class="muted small">berekend ${f1(calc)} u</div>` : f1(cur) + ' u';
   const sum = `<table class="tbl bsum">
-    ${sumRow('Uren werkplaats', f1(t.urenWerk) + ' u')}${sumRow('Uren montage (incl. reistijd)', f1(t.urenMontage) + ' u')}
+    ${sumRow('Uren werkplaats', urenVal('werk', t.urenCalcW, t.urenWerk), urenIn('werk', t.urenCalcW))}${sumRow('Uren montage (incl. reistijd)', urenVal('montage', t.urenCalcM, t.urenMontage), urenIn('montage', t.urenCalcM))}
+    ${t.urenCorr ? sumRow('Uren bijgestuurd', (t.urenCorr < 0 ? '− ' : '') + eur(Math.abs(t.urenCorr)), '<span class="muted small">in arbeid</span>') : ''}
     ${sumRow('Arbeid', eur(t.arbeid))}${sumRow('Materiaal', eur(t.mat))}${t.vast ? sumRow('Vaste prijzen', eur(t.vast)) : ''}${t.transport ? sumRow('Kilometers', eur(t.transport)) : ''}${t.corr ? sumRow('Handmatige aanpassingen', eur(t.corr)) : ''}
     ${sumRow('<b>Subtotaal</b>', '<b>' + eur(t.sub) + '</b>', '', 'sub')}
     ${sumRow('Opslag op arbeid', eur(t.opslagA), pctIn('bsum', 'data-k="opslagArbeid"', t.opA))}
@@ -497,7 +502,7 @@ CHANGE.push(function change_begroting(b, t, p, part, numv) {
     // ---- begroting ----
     case 'bklant': (p.begroting.klant = p.begroting.klant || {})[t.dataset.k] = t.value; break;
     case 'bqty': if (t.value.trim() === '') delete p.begroting.qty[t.dataset.k]; else p.begroting.qty[t.dataset.k] = numv(t.value); break;
-    case 'bovr': if (t.value.trim() === '') delete p.begroting.ovr[t.dataset.k]; else p.begroting.ovr[t.dataset.k] = numv(t.value); break;
+    case 'bovr': if (t.dataset.k === 'hout') delete p.begroting.houtBedrag; if (t.value.trim() === '') delete p.begroting.ovr[t.dataset.k]; else p.begroting.ovr[t.dataset.k] = numv(t.value); break;
     case 'bstair': { const so = p.begroting.stairs[t.dataset.s] = p.begroting.stairs[t.dataset.s] || {}; so[t.dataset.f] = t.value; if (t.dataset.f === 'type') so.typeHand = true; break; }   // eigen keuze blijft staan
     case 'bleun': {
       const l = t.dataset.id ? (p.begroting.leun || []).find(x => x.id === t.dataset.id) : p.begroting.leuning; if (!l) break;
@@ -512,6 +517,7 @@ CHANGE.push(function change_begroting(b, t, p, part, numv) {
       b[f] = f === 'onderslof' ? t.checked : f === 'm' || f === 'tussen' ? numv(t.value) : t.value; break;
     }
     case 'bbew': { const b = p.begroting.bew.find(x => x.key === t.dataset.k); if (b) b.n = numv(t.value); break; }
+    case 'buren': { const k = t.dataset.k, B = p.begroting; B.urenOvr = B.urenOvr || {}; if (t.value.trim() === '') delete B.urenOvr[k]; else B.urenOvr[k] = numv(t.value); break; }
     case 'bsum': { const k = t.dataset.k; if (t.value.trim() === '') delete p.begroting[k]; else p.begroting[k] = t.dataset.pct ? numv(t.value) / 100 : numv(t.value); break; }
     default: return false;
   }

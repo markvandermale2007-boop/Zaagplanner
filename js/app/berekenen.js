@@ -10,9 +10,12 @@ function inputHash(p) {
   let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
   return h.toString(36) + s.length.toString(36);
 }
-const isStale = (p) => !!(p.calcHash && p.calcHash !== inputHash(p));
+const liggenOpElkaar = (p) => layouts(p).some(LY.overlap);
+const isStale = (p) => !!(p.calcHash && p.calcHash !== inputHash(p)) || liggenOpElkaar(p);
 function staleBanner(p) {
   if (!isStale(p)) return '';
+  if (liggenOpElkaar(p)) return `<div class="warn stale no-print"><b>Deze indeling klopt niet: er liggen onderdelen op elkaar.</b> De houtprijs en de planken zijn daardoor te laag. Niet mee zagen.
+    <button class="small" data-act="calc">Opnieuw berekenen</button></div>`;
   return `<div class="warn stale no-print"><b>Deze indeling is verouderd.</b> Na de berekening zijn onderdelen, materialen of instellingen gewijzigd.
     <button class="small" data-act="calc">Opnieuw berekenen</button></div>`;
 }

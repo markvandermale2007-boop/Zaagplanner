@@ -42,8 +42,20 @@ function scrLayout() {
       ${kpi('Rendement', rend + '%', 'netto / ingekocht', rend >= 55 ? 'ok' : '')}
       ${sdG ? kpi('StairDesigner bruto', f1(sdG) + ' <i>dm³</i>', 'plankoppervlak × netto dikte: ' + f1(total.cmp)) : ''}
       ${total.unpl ? kpi('Niet geplaatst', total.unpl, 'zie lijst links', 'warn') : ''}</div>
+    ${houtBedragKaart(p)}
     <div class="split ${listShut ? 'nolist' : ''}"><aside class="blist"><div class="blist-h">${foldBtn('blist', 'plankenlijst')}${listShut ? '' : `<b>Planken</b><span class="muted small">${total.boards}</span>`}</div>${listShut ? '' : `<input class="findpiece" list="piecelist" data-bind="findpiece" placeholder="Zoek onderdeel, bv. Trede #7" title="Springt naar de plank waar dit onderdeel op ligt"><datalist id="piecelist">${lays.flatMap(l => l.pieces.map(pc => `<option value="${esc(pc.label)}">`)).join('')}</datalist>`}${listShut ? `<div class="vlabel">Planken · ${total.boards}</div>` : listHtml}</aside><div class="bdetail card">${detail}</div></div>
     ${hoCard(p)}`;
+}
+// eigen bedrag voor het hout (B.houtBedrag; leeg = de berekende inkoop). Gaat naar Prijs; opslag en restmateriaal: costing regel "hout".
+function houtBedragKaart(p) {
+  const pl = purchaseOf(p); if (!pl) return '';
+  const B = p.begroting || {}, T = C().tarief, tot = pl.reduce((a, e) => a + e.n * e.price, 0) + (pl.glue ? pl.glue.total : 0);
+  const heeft = (v) => v !== undefined && v !== null && v !== '', eigen = heeft(B.houtBedrag);
+  const opM = heeft(B.opslagMat) ? +B.opslagMat : +T.opslagMat || 0, n = eigen ? +B.houtBedrag : tot;
+  return `<section class="card houtbedrag"><div class="row wrap"><label><b>Rekenen voor het hout</b> € <input class="w5 num" inputmode="decimal" data-bind="houtbedrag" value="${eigen ? f2(+B.houtBedrag).replace(/\./g, '') : ''}" placeholder="${f2(tot)}" title="Leeg = de berekende inkoop"></label>
+    ${eigen ? '<button class="ghost small" data-act="houtbedragterug" title="Weer de berekende inkoop">↺ berekend</button>' : ''}
+    <span class="muted small">excl. BTW, vóór opslag · berekende inkoop ${eur(tot)} · met ${f1(opM * 100).replace(/,0$/, '')}% opslag materiaal telt dit voor ${eur(n * (1 + opM))} mee in de prijs${eigen ? '; restmateriaal gaat er niet meer af' : ''}</span></div>
+    ${!eigen && heeft((B.ovr || {}).hout) ? `<div class="warn small">Bij Prijs staat in de kolom "Aangepast" ${eur(+B.ovr.hout)} voor het hout; dat bedrag telt. Vul je hier iets in, dan vervalt het.</div>` : ''}</section>`;
 }
 // varianten als schakelaar met hun uitkomst
 function variantSwitch(p) {
@@ -291,12 +303,21 @@ CLICK.push(function click_indeling(a, t, v, p, e) {
     case 'unplace': unplace(); break;
     case 'autoplace': autoPlace(t.dataset.g, v); break;
     case 'delboard': clearBoard(); break;
+    case 'houtbedragterug': if (p.begroting) delete p.begroting.houtBedrag; save(); render(); break;
     default: return false;
   }
 });
 // geeft 'skip' terug als er niet opgeslagen/hertekend hoeft te worden
 CHANGE.push(function change_indeling(b, t, p, part, numv) {
   switch (b) {
+    case 'houtbedrag': {
+      const s = t.value.replace(/[€\s]/g, ''), B = p.begroting = p.begroting || {};
+      if (!s) { delete B.houtBedrag; break; }
+      // 1.250,50 = duizendtallen met punt; 1.250 ook; 12.5 = komma
+      const n = Number(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : /^\d{1,3}(\.\d{3})+$/.test(s) ? s.replace(/\./g, '') : s);
+      if (!isFinite(n) || n < 0) { ui.msg = { text: 'Vul een bedrag in, bv. 1250,00.', kind: 'err' }; break; }
+      B.houtBedrag = Math.round(n * 100) / 100; if (B.ovr) delete B.ovr.hout; break;
+    }
     case 'findpiece': {
       // springen naar de plank waar het onderdeel ligt
       const q = t.value.trim().toLowerCase(); if (!q) return 'skip';

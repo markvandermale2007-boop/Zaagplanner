@@ -95,13 +95,48 @@ function scrProjects() {
     <section class="card newproj"><div class="row wrap"><input id="newname" placeholder="Naam van de trap of klant (leeg = naam uit het bestand)">
       ${CONFIGURATOR ? `<button class="primary" data-act="cfnew" title="Bij de klant: keuzes vastleggen, de tekening volgt later">${ICON.config} Nieuwe trap bij klant</button><button data-act="newproj">+ Project met tekening</button>` : '<button class="primary" data-act="newproj">+ Nieuw project</button>'}</div>
       ${mapVan(ui.map) ? `<p class="muted small">Nieuwe projecten komen in de map <b>${esc(mapPad(ui.map))}</b>.</p>` : ''}</section>
-    ${bOud ? `<div class="warn no-print">${bTekst} Alles staat alleen in deze browser: maak een back-up. <button class="small" data-act="backup">Nu back-up downloaden</button></div>` : ''}
+    ${bOud ? `<div class="warn no-print">${bTekst} Alles staat alleen in deze browser: maak een back-up. <button class="small" data-act="backup">Nu back-up maken</button></div>` : ''}
     <div class="projwrap">${mapTree()}<div>
       ${filter}
       ${sel !== 'alle' ? `<h3 class="pw-h">${sel === 'geen' ? 'Zonder map' : esc(mapPad(sel))} <span class="muted small">${list.length} ${list.length === 1 ? 'project' : 'projecten'}</span></h3>` : ''}
       ${list.length ? `<div class="projgrid">${cards}</div>` : `<p class="muted pw-leeg">${zoek || fst ? 'Geen projecten gevonden met dit filter.' : db.projects.length ? 'Geen projecten in deze map. Sleep een project hierheen of kies de map op de projectkaart.' : 'Nog geen projecten.'}</p>`}</div></div>
-    <section class="card sub"><h3>Back-up</h3><p class="muted">Projecten, materialenlijst en instellingen staan in deze browser. Maak af en toe een back-up. <span class="pback">${bTekst}</span></p>
-    <div class="row wrap"><button data-act="backup">Back-up downloaden</button><label class="btn">Back-up terugzetten<input type="file" accept=".json" data-act="restore" hidden></label></div></section>`;
+    <section class="card sub"><h3>Back-up</h3><p class="muted">Projecten, materialenlijst en instellingen staan in deze browser. De app maakt vanzelf back-ups (elke dag, tijdens het werk elk uur, en vóór verwijderen of terugzetten). <span class="pback">${bTekst}</span></p>
+    <div class="row wrap"><button data-act="backup">${ZP.store.map.gekozen ? 'Nu een back-up maken' : 'Back-up downloaden'}</button><label class="btn">Back-up terugzetten<input type="file" accept=".json" data-act="restore" hidden></label></div>${backupMapHtml()}${autoBkHtml()}</section>`;
+}
+// back-up als bestand, inclusief de foto's bij keuzes (staan los in IndexedDB)
+const backupTekst = () => JSON.stringify(Object.assign(JSON.parse(ZP.store.serialize(db)), ZP.fotos.aantal ? { fotos: ZP.fotos.alles() } : {}));
+const backupGezet = (t) => { db.laatsteBackup = t; ZP.store.save(db); };
+function backupDownload() {
+  const t = new Date().toISOString(); backupGezet(t);
+  ZP.store.download('zaagplanner-backup-' + t.slice(0, 10) + '.json', backupTekst());
+}
+// in de vaste back-upmap; vanzelf = zonder klik (dan nooit een venster of vraag)
+async function backupInMap(vanzelf) {
+  const m = ZP.store.map, t = new Date().toISOString();
+  try {
+    if (!await m.recht(!vanzelf)) { if (!vanzelf) ui.msg = { text: 'Geen toegang tot de back-upmap. Sta toegang toe of kies de map opnieuw.', kind: 'err' }; render(); return; }
+    await ZP.fotos.ready;
+    await m.schrijf(backupTekst()); backupGezet(t);
+    if (!vanzelf) ui.msg = { text: `Back-up opgeslagen in "${m.naam}".`, kind: 'ok' };
+  } catch (err) { ui.msg = { text: 'Back-up maken is niet gelukt: ' + err.message, kind: 'err' }; }
+  render();
+}
+function backupMapHtml() {
+  const m = ZP.store.map;
+  if (ZP.store.modus !== 'idb' || !m.kan) return '';
+  if (!m.gekozen) return `<p class="muted small">Kies één keer een map (bijvoorbeeld Documenten). Daarna zet de app er elke week zonder venster een back-up in, in de submap "${m.SUB}". De nieuwste ${m.MAX} blijven bewaard.</p><p><button class="small primary" data-act="backupmap">Back-upmap kiezen</button></p>`;
+  return `<p class="muted small">Back-upmap: <b>${esc(m.naam)}</b>. Elke week vanzelf; de nieuwste ${m.MAX} blijven bewaard.${m.mag ? '' : ' De browser vraagt opnieuw om toestemming voor deze map; tot die tijd komt er geen wekelijkse back-up bij.'}</p>
+    <p>${m.mag ? '' : '<button class="small primary" data-act="backup">Toegang geven en back-up maken</button> '}<button class="small ghost" data-act="backupmap">Andere map kiezen</button></p>`;
+}
+// tijd voor de wekelijkse back-up in de vaste map (zonder map of toegang: niets doen, nooit vanzelf een downloadvenster)
+const backupWeek = () => ZP.store.map.gekozen && ZP.store.map.mag && ZP.store.modus === 'idb' && db.projects.length > 0 && !(db.laatsteBackup && Date.now() - new Date(db.laatsteBackup).getTime() < 7 * 864e5);
+const AUTO_SOORT = { dag: 'dagelijks', uur: 'tijdens het werk', vooraf: 'vóór verwijderen of terugzetten', venster: 'stand van een ander venster', verhuizing: 'oude opslag', beschadigd: 'beschadigde stand' };
+function autoBkHtml() {
+  if (ZP.store.modus !== 'idb') return '';
+  if (!ui.autoBk) return '<p><button class="small ghost" data-act="autobk">Automatische back-ups bekijken</button></p>';
+  return `<h4>Automatische back-ups</h4><p class="muted small">Foto's bij keuzes zitten niet in deze back-ups, wel in een gedownloade back-up.</p>
+    <div class="tblwrap"><table class="tbl compact autobk"><tbody>${ui.autoBk.map(b => `<tr><td>${new Date(b.t).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' })}</td><td>${AUTO_SOORT[b.soort] || esc(b.soort)}</td><td class="num">${b.n === null ? '' : b.n + (b.n === 1 ? ' project' : ' projecten')}</td>
+      <td>${b.n === null ? '' : `<button class="small" data-act="autobkterug" data-v="${esc(b.id)}">Terugzetten</button> `}<button class="small ghost" data-act="autobkdl" data-v="${esc(b.id)}">Downloaden</button></td></tr>`).join('')}</tbody></table></div>`;
 }
 // kleine illustratie: trap met nerf
 function stairArt() {
@@ -128,10 +163,28 @@ CLICK.push(function click_projecten(a, t, v, p, e) {
     // openen in een tabblad; Ctrl/⌘-klik of middelste muisknop = op de achtergrond (zoals in de browser)
     case 'open': tabOpen(v, { achtergrond: !!(e && (e.ctrlKey || e.metaKey || e.button === 1)) }); break;
     case 'cfopen': db.current = v; ui.screen = 'configurator'; save(); render(); break;
-    case 'delproj': if (confirm('Project verwijderen? Dit kan niet ongedaan worden.')) { db.projects = db.projects.filter(x => x.id !== v); if (db.current === v) db.current = null; save(); render(); } break;
+    case 'delproj': if (confirm('Project verwijderen?' + (ZP.store.modus === 'idb' ? ' Het blijft alleen nog in de automatische back-ups staan.' : ' Dit kan niet ongedaan worden.'))) { ZP.store.vooraf(db).catch(e => console.warn('Back-up vooraf mislukt', e)); db.projects = db.projects.filter(x => x.id !== v); if (db.current === v) db.current = null; save(); render(); } break;
     // back-up inclusief de foto's bij keuzes (staan los in IndexedDB)
     case 'pstatusf': ui.projStatus = v || ''; render(); break;
-    case 'backup': db.laatsteBackup = new Date().toISOString(); ZP.store.save(db); setTimeout(render, 0); ZP.store.download('zaagplanner-backup-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(Object.assign(JSON.parse(ZP.store.serialize(db)), ZP.fotos.aantal ? { fotos: ZP.fotos.alles() } : {}))); break;
+    case 'backup': if (ZP.store.map.gekozen) backupInMap(false); else { backupDownload(); setTimeout(render, 0); } break;
+    case 'backupmap': ZP.store.map.kies().then(() => backupInMap(false)).catch(err => { if (err.name !== 'AbortError') { ui.msg = { text: 'De map kan niet worden gebruikt: ' + err.message, kind: 'err' }; render(); } }); break;
+    // automatische back-ups (ZP.store): lijst tonen, downloaden, terugzetten
+    case 'autobk': ZP.store.backups().then(l => { ui.autoBk = l; render(); }).catch(err => { ui.msg = { text: 'Back-ups niet leesbaar: ' + err.message, kind: 'err' }; render(); }); break;
+    case 'autobkdl': ZP.store.leesBackup(v).then(s => ZP.store.download('zaagplanner-automatische-backup-' + new Date(+v.split('-')[0]).toISOString().slice(0, 16).replace(':', '') + '.json', s)).catch(err => { ui.msg = { text: 'Back-up niet leesbaar: ' + err.message, kind: 'err' }; render(); }); break;
+    case 'autobkterug': {
+      const linked = kpAan() && kp.motor && kp.motor.gestart();
+      if (!confirm('Alles terugzetten naar deze back-up? De stand van nu wordt eerst als back-up bewaard.' + (linked ? ' Let op: je bent gekoppeld, dus dit gaat ook naar de andere apparaten.' : ''))) break;
+      (async () => {
+        try {
+          const d = ZP.store.bijwerken(JSON.parse(await ZP.store.leesBackup(v)));
+          await ZP.store.vooraf(db);
+          for (const k of Object.keys(db)) if (!(k in d)) delete db[k];
+          Object.assign(db, d); CO.ensure(db); ongedaan.laatst = {}; ongedaan.stapel = [];
+          ui.autoBk = await ZP.store.backups(); ui.msg = { text: 'Automatische back-up teruggezet.', kind: 'ok' }; save();
+        } catch (err) { ui.msg = { text: 'Terugzetten is niet gelukt: ' + err.message, kind: 'err' }; }
+        render();
+      })(); break;
+    }
     case 'dupproj': {
       const src = db.projects.find(x => x.id === v); if (!src) break;
       const cp = JSON.parse(ZP.store.serialize(src)); cp.id = 'p' + Date.now().toString(36); cp.name = src.name + ' (kopie)';

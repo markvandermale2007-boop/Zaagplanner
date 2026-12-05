@@ -19,14 +19,30 @@ ZP.parts = (function () {
   };
 
   // "Trede #7", "Trede7", "Trapboom Rechts2", "Keepboom Links #1", "Uitgevouwen Leuning Links" -> {type, side, nr}
+  // Nieuwere StairDesigner (dec. 2026): kant vóór het woord, "Linker Keepboom1", "Rechter Keepboom3"
   function parseName(name) {
     const s = String(name).trim();
-    const m = s.match(/^(Uitgevouwen\s+)?(Trede|Stootbord|Trapboom|Keep\s*boom|Kepboom|Leuning|Trapspil|Spil|Baluster|Bordes)\s*(Links|Rechts)?\s*#?\s*(\d+)?/i);
+    const m = s.match(/^(Uitgevouwen\s+)?(?:(Linker|Rechter|Links|Rechts)e?\s+)?(Trede|Stootbord|Trapboom|Keep\s*boom|Kepboom|Leuning|Trapspil|Spil|Baluster|Bordes)\s*(Links|Rechts)?\s*#?\s*(\d+)?/i);
     if (!m) return { type: 'overig', side: '', nr: 0 };
-    const w = m[2].toLowerCase().replace(/\s+/g, '');
+    const w = m[3].toLowerCase().replace(/\s+/g, '');
     const type = w === 'trapspil' ? 'spil' : w === 'kepboom' ? 'keepboom' : w;
-    const side = m[3] ? m[3][0].toUpperCase() + m[3].slice(1).toLowerCase() : '';
-    return { type, side, nr: m[4] ? +m[4] : 0 };
+    const k = (m[4] || m[2] || '').toLowerCase();
+    const side = k.startsWith('l') ? 'Links' : k.startsWith('r') ? 'Rechts' : '';
+    return { type, side, nr: m[5] ? +m[5] : 0 };
+  }
+  // Projecten ingelezen met die nieuwere namen staan als "Onderdeel #0" (overig). De DXF-laag ("Linker Keepboom") is bewaard:
+  // soort en kant daaruit; het volgnummer is weg, dus doornummeren na de hoogste van die soort in dezelfde trap.
+  // Geeft het aantal herstelde onderdelen.
+  function herstelNamen(parts) {
+    let n = 0;
+    for (const x of parts || []) {
+      if (x.type !== 'overig' || x.source !== 'dxf' || !x.layer) continue;
+      const pn = parseName(x.layer); if (pn.type === 'overig') continue;
+      const nr = pn.nr || 1 + Math.max(0, ...parts.filter(y => y.type === pn.type && y.stair === x.stair).map(y => +y.nr || 0));
+      Object.assign(x, { type: pn.type, side: pn.side, nr, name: canonicalName(pn.type, pn.side, nr) });
+      n++;
+    }
+    return n;
   }
   function canonicalName(type, side, nr) {
     const base = { trede: 'Trede', stootbord: 'Stootbord', trapboom: 'Trapboom', keepboom: 'Keepboom', leuning: 'Leuning', spil: 'Trapspil', baluster: 'Baluster', bordes: 'Bordes', overig: 'Onderdeel' }[type];
@@ -175,5 +191,5 @@ ZP.parts = (function () {
     return p.source === 'pdf' || p.source === 'dxf' ? 'Recht' : null;
   }
 
-  return { TYPES, parseName, canonicalName, fromContour, rect, finish, flipNose, findNoseEdge, noseFromRiser, groupKey, sortParts, noseSpan, aantalVan, metAantal, vorm };
+  return { TYPES, parseName, herstelNamen, canonicalName, fromContour, rect, finish, flipNose, findNoseEdge, noseFromRiser, groupKey, sortParts, noseSpan, aantalVan, metAantal, vorm };
 })();

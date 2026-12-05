@@ -304,7 +304,7 @@ ZP.cost = (function () {
   }
   function signalen(C) {
     const out = [];
-    for (const b of C.bewerkingen) { const s = check(C, b.vast, bewKost(C, b), b.vastKost); if (s && s.teLaag) out.push(Object.assign({ soort: 'Bewerking', naam: b.naam, eenheid: b.eenheid }, s)); }
+    for (const b of C.bewerkingen.filter(b => !b.uit)) { const s = check(C, b.vast, bewKost(C, b), b.vastKost); if (s && s.teLaag) out.push(Object.assign({ soort: 'Bewerking', naam: b.naam, eenheid: b.eenheid }, s)); }
     // vaste prijzen van leuning en balustrade zijn exclusief ophangen/plaatsen (dat staat apart bij montage; de klant kan het zelf doen)
     for (const bal of C.balustrades) { const pm = balustradePerM(C, bal); const s = check(C, bal.vast, pm.kost - pm.plaatsen, bal.vastKost); if (s && s.teLaag) out.push(Object.assign({ soort: 'Balustrade', naam: bal.naam, eenheid: 'per m' }, s)); }
     for (const [key, v] of Object.entries(C.leuningVast || {})) {
@@ -535,7 +535,7 @@ ZP.cost = (function () {
     const leunTot = leunM + B.leun.reduce((a, l) => a + (+l.m || 0), 0);
 
     // 3. speciale bewerkingen (eventueel tegen vaste prijs per eenheid)
-    const s3 = sec('Speciale bewerkingen', 'Uren uit Excel × uurtarief + materiaal, of de vaste prijs per eenheid.');
+    const s3 = sec('Speciale bewerkingen', 'Uren × uurtarief + materiaal, of de vaste prijs per eenheid.');
     // bewerking "alleen als optie op de offerte" (bw.optie, Uitvoering): niet in het totaal, wel als meerprijs (r.opties)
     const optieBew = [];
     for (const bw of B.bew) {
@@ -552,11 +552,13 @@ ZP.cost = (function () {
     const s4 = sec('Hout, afwerking en beslag', 'Materiaalprijzen uit de app.');
     if (purchase) {
       const tot = purchase.reduce((a, e) => a + e.n * e.price, 0) + (purchase.glue ? purchase.glue.total : 0);
-      line(s4, 'hout', 'Hout volgens inkooplijst (indeling)', { fixedQty: 1, unit: 'post', mat: tot, note: purchase.reduce((a, e) => a + e.n, 0) + ' planken' + (purchase.glue ? ' + lijmkosten' : ''), edit: false });
+      // eigen houtbedrag (Zagen, B.houtBedrag): komt in plaats van de inkooplijst; opslag materiaal rekent over dit bedrag, geen aftrek van restmateriaal
+      const eigen = B.houtBedrag !== undefined && B.houtBedrag !== null && B.houtBedrag !== '';
+      line(s4, 'hout', eigen ? 'Hout – eigen bedrag (ingevuld bij Zagen)' : 'Hout volgens inkooplijst (indeling)', { fixedQty: 1, unit: 'post', mat: eigen ? +B.houtBedrag : tot, note: (eigen ? `berekend ${eur(tot)} · ` : '') + purchase.reduce((a, e) => a + e.n, 0) + ' planken' + (purchase.glue ? ' + lijmkosten' : ''), edit: false });
       // restmateriaal dat terug op de plank gaat: een percentage van de waarde van de bruikbare reststukken eraf
       // (purchase.rest = waarde uit de indeling; percentage per project B.restPct, anders C.tarief.restPct)
       const rp = B.restPct !== undefined && B.restPct !== '' ? +B.restPct : +T.restPct || 0, rw = +(purchase.rest || {}).waarde || 0;
-      if (rw > 0 && (rp > 0 || B.restPct !== undefined)) line(s4, 'houtrest', 'Restmateriaal terug', { fixedQty: 1, unit: 'post', mat: -rw * rp, edit: false, extra: { rest: true, pct: rp, waarde: rw, n: purchase.rest.n },
+      if (!eigen && rw > 0 && (rp > 0 || B.restPct !== undefined)) line(s4, 'houtrest', 'Restmateriaal terug', { fixedQty: 1, unit: 'post', mat: -rw * rp, edit: false, extra: { rest: true, pct: rp, waarde: rw, n: purchase.rest.n },
         note: `${f1(rp * 100).replace(/,0$/, '')}% van ${eur(rw)} aan bruikbare reststukken (${purchase.rest.n} stuks)` });
     } else if (estimate) {
       line(s4, 'hout', 'Hout – schatting (bereken de indeling voor de exacte inkoop)', { fixedQty: 1, unit: 'post', mat: estimate.bedrag, note: `${f1(estimate.m3 * 1000)} dm³ netto × gemiddelde m³-prijs × afvalfactor ${f1(T.afval)}`, edit: false });
@@ -650,10 +652,15 @@ ZP.cost = (function () {
     const all = secs.flatMap(s => s.lines);
     const sum = (f) => all.reduce((a, l) => a + (f(l) || 0), 0);
     const normaal = all.filter(l => l.cat === 'normaal');
-    const arbeid = normaal.reduce((a, l) => a + l.arbeid, 0), mat = normaal.reduce((a, l) => a + l.mat, 0);
+    // uren: berekend uit de normen, of zelf ingevuld in de samenvatting (B.urenOvr) – het verschil × tarief gaat naar arbeid en kostprijs
+    const urenCalcW = sum(l => l.montage ? 0 : l.uren), urenCalcM = sum(l => l.montage ? l.uren : 0);
+    const UO = B.urenOvr || {}, heeft = (k) => UO[k] !== undefined && UO[k] !== '' && isFinite(+UO[k]);
+    const urenWerk = heeft('werk') ? +UO.werk : urenCalcW, urenMontage = heeft('montage') ? +UO.montage : urenCalcM;
+    const urenCorr = (urenWerk - urenCalcW) * (+T.werk || 0) + (urenMontage - urenCalcM) * (+T.montage || 0);
+    const arbeid = normaal.reduce((a, l) => a + l.arbeid, 0) + urenCorr, mat = normaal.reduce((a, l) => a + l.mat, 0);
     const transport = sum(l => (l.cat === 'transport' ? l.totaal : 0)), vast = sum(l => (l.cat === 'vast' ? l.totaal : 0));
     const corr = sum(l => l.def - l.totaal);
-    const kostprijs = sum(l => l.kost);                                   // werkelijke kosten (ook achter vaste prijzen)
+    const kostprijs = sum(l => l.kost) + urenCorr;                        // werkelijke kosten (ook achter vaste prijzen)
     const opA = B.opslagArbeid !== undefined && B.opslagArbeid !== '' ? +B.opslagArbeid : T.opslagArbeid;
     const opM = B.opslagMat !== undefined && B.opslagMat !== '' ? +B.opslagMat : T.opslagMat;
     const btw = B.btw !== undefined && B.btw !== '' ? +B.btw : T.btw;
@@ -667,7 +674,7 @@ ZP.cost = (function () {
       const ex = vast ? n * vast : n * ((+b.u || 0) * T.werk * (1 + opA) + (+b.mat || 0) * (1 + opM));
       return { key: bw.key, id: b.id, label: b.naam + (n !== 1 ? ` (${f2(n).replace(/,00$/, '')} ${b.eenheid.replace(/^per /, '')})` : ''), n, excl: ex, incl: ex * (1 + btw) }; });
     return { secs, warn, opties, houtUitIndeling, geschat: !purchase && !!estimate,
-      tot: { urenWerk: sum(l => l.montage ? 0 : l.uren), urenMontage: sum(l => l.montage ? l.uren : 0), arbeid, mat, transport, vast, corr, sub, kostprijs, opA, opM, opslagA: arbeid * opA, opslagM: mat * opM, korting, excl, marge, btw, btwBedrag: excl * btw, incl: excl * (1 + btw), perTrede: nTr ? excl / nTr : 0 } };
+      tot: { urenWerk, urenMontage, urenCalcW, urenCalcM, urenCorr, arbeid, mat, transport, vast, corr, sub, kostprijs, opA, opM, opslagA: arbeid * opA, opslagM: mat * opM, korting, excl, marge, btw, btwBedrag: excl * btw, incl: excl * (1 + btw), perTrede: nTr ? excl / nTr : 0 } };
   }
   // korte lijst van onderdeelnamen, bv. "Trede #1, Trede #2 … (+5)"
   const partList = (p, ids) => { const n = ids.map(id => p.parts.find(x => x.id === id)).filter(Boolean).map(x => x.dispName || x.name); return n.slice(0, 4).join(', ') + (n.length > 4 ? ` … (+${n.length - 4})` : ''); };
@@ -773,7 +780,20 @@ ZP.cost = (function () {
     // samenvoegen op naam: uren uit Excel, de rest (prijzen, vaste prijs, tekening) uit de app
     const merge = (list, src, fill, mk) => list ? src.map(r => { const old = list.find(x => x.naam === r.naam); if (!old) nieuw.push(r.naam); return Object.assign(old ? Object.assign({}, old) : mk(r), { naam: r.naam }, fill(r)); }) : null;
     const bw = table('Bewerkingen', 'bewerking', { onderdeel: /^onderdeel/, eenheid: /^eenheid/, u: /norm uren per eenheid/ });
-    if (bw && bw.length) { C.bewerkingen = merge(C.bewerkingen, bw, r => ({ onderdeel: String(r.onderdeel || 'Overig'), eenheid: String(r.eenheid || 'per stuk'), u: num(r.u) || 0 }), () => ({ id: uid('b'), mat: 0 })); got.push(bw.length + ' bewerkingen'); }
+    // bewerkingen kunnen ook in de app zijn gemaakt (eigen) of hernoemd (xlNaam = naam in Excel), met eigen onderdeel/eenheid (zelfO/zelfE): die keuzes blijven
+    if (bw && bw.length) {
+      const oud = C.bewerkingen, weg = new Set();
+      const uitXl = bw.map(r => {
+        // eerst op de Excel-naam; daarna op de app-naam (na "Naar Excel" staat een hernoemde of eigen bewerking onder zijn app-naam in Excel)
+        const o = oud.find(x => !weg.has(x.id) && (x.xlNaam || x.naam) === r.naam) || oud.find(x => !weg.has(x.id) && x.naam === r.naam); if (!o) nieuw.push(r.naam); else weg.add(o.id);
+        const viaNaam = o && o.naam === r.naam;
+        const b = Object.assign(o ? Object.assign({}, o) : { id: uid('b'), mat: 0 }, { naam: o && o.xlNaam && !viaNaam ? o.naam : r.naam, u: num(r.u) || 0 });
+        // staat nu in Excel: geen eigen bewerking meer, Excel-naam = app-naam
+        if (viaNaam) { delete b.xlNaam; delete b.eigen; }
+        if (!b.zelfO) b.onderdeel = String(r.onderdeel || 'Overig'); if (!b.zelfE) b.eenheid = String(r.eenheid || 'per stuk');
+        return b;
+      });
+      C.bewerkingen = uitXl.concat(oud.filter(x => x.eigen && !weg.has(x.id))); got.push(bw.length + ' bewerkingen'); }
     else warn.push('blad Bewerkingen niet gevonden');
     // meerprijs per stuk (kolom "Meerprijs per stuk"): een getal in Excel gaat voor, leeg = de waarde uit de app blijft
     const sp = table('Spijlen', 'spijltype', { u: /norm uren per spijl/, meer: /^meerprijs/ });

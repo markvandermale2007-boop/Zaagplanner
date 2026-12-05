@@ -64,6 +64,13 @@ ZP.ops = (function () {
     if (T) for (const x of all) if (x.type !== 'leuning' && x.type !== 'baluster') for (let i = 0; i < x.mesh.length; i += 3) pts.push(T.raster(x.mesh[i], x.mesh[i + 1]));
     const r = T ? pts : null; if (cache) cache.set(sid, r); return r;
   }
+  // alle punten [x, y, z] (raster + hoogte in de woning), ook leuning en balusters: wat steekt er boven de vloer uit
+  function trapPunten(p, sid, t, cache) {
+    const k = 'alles:' + sid; if (cache && cache.has(k)) return cache.get(k);
+    const all = metMesh(p, sid), T = all.length ? trafo(all, t) : null, pts = [];
+    if (T) for (const x of all) for (let i = 0; i < x.mesh.length; i += 3) { const q = T.raster(x.mesh[i], x.mesh[i + 1]); pts.push([q[0], q[1], T.p3(x.mesh[i], x.mesh[i + 1], x.mesh[i + 2])[2]]); }
+    if (cache) cache.set(k, pts); return pts;
+  }
   // wand w tegen de trap leggen als hij erlangs loopt (binnen 300 mm van het buitenvlak, of erin): lijn verschuiven naar het
   // buitenvlak, zijde = weg van de trap. Geeft de zijde (±1), 0 = geen trap langs deze wand, null = mesh ontbreekt (later opnieuw).
   function wandLangsTrap(p, w, cache) {
@@ -73,9 +80,14 @@ ZP.ops = (function () {
     let n = 0, som = 0, mx = -Infinity, mn = Infinity, mist = false;
     for (const [sid, t] of Object.entries(o.trappen || {})) {
       if (!(p.stairs || []).some(s => s.id === sid)) continue;
-      const tz = t.z || 0; if (Math.min(z1, tz + (t.h || 0)) - Math.max(z0, tz) < 100) continue;   // trap en wand niet op dezelfde hoogte
+      const tz = t.z || 0, samen = Math.min(z1, tz + (t.h || 0)) - Math.max(z0, tz) >= 100;   // trap en wand op dezelfde hoogte
       const pts = trapRaster(p, sid, t, cache); if (!pts) { mist = true; continue; }
-      for (const q of pts) {
+      // trap eronder: leuning, boom en spil steken boven de vloer uit (tot ±1 m). Raakt dat de strook langs deze wand, dan gaat
+      // ook deze wand tegen het buitenvlak van de trap (en van wat erboven uitsteekt)
+      const langs = (q) => { const ex = q[0] - w.a[0], ey = q[1] - w.a[1], a = ex * R.ux + ey * R.uy; return a >= -50 && a <= R.L + 50 && Math.abs(ex * R.nx + ey * R.ny) <= 300; };
+      const uit = samen ? [] : trapPunten(p, sid, t, cache).filter(q => q[2] > z0 + 20 && q[2] < z1 && langs(q));
+      if (!samen && !uit.length) continue;
+      for (const q of pts.concat(uit)) {
         const ex = q[0] - w.a[0], ey = q[1] - w.a[1], a = ex * R.ux + ey * R.uy, s = ex * R.nx + ey * R.ny;
         if (a < -50 || a > R.L + 50 || Math.abs(s) > 600) continue;
         n++; som += s; if (s > mx) mx = s; if (s < mn) mn = s;
@@ -139,6 +151,12 @@ ZP.ops = (function () {
     o.vloeren.sort((a, b) => a.z - b.z);
     // oudere wanden (midden op de lijn, zonder zijde): één keer tegen de trap leggen zodra de meshes er zijn
     if (o.wanden.some(w => w.zijde === undefined)) { const c = new Map(); for (const w of o.wanden) if (w.zijde === undefined) wandLangsTrap(p, w, c); }
+    // verdiepingswanden die de leuning/boom van de trap eronder niet zagen (tot 1-12-2026; zijde 0): één keer opnieuw
+    if (!o.wandUit) {
+      const c = new Map(); let klaar = true;
+      for (const w of o.wanden) if (w.zijde === 0 && wandLangsTrap(p, w, c) === null) klaar = false;
+      if (klaar) o.wandUit = 1;
+    }
     return o;
   }
   // keldervloer: één vloer onder de begane grond (negatief peil); de trap naar de kelder komt uit in de begane grond (daar het trapgat)

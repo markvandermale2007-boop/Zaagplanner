@@ -1,7 +1,7 @@
 // Service worker: de Zaagplanner ook zonder internet openen (bv. bij de klant op de iPad).
 // Altijd eerst het netwerk (dan heb je na een update direct de nieuwe versie), bij geen verbinding de bewaarde kopie.
 // Bewaart alleen de app zelf en de bibliotheken van het CDN (pdf.js, three.js, SheetJS, lettertypen) – geen gegevens:
-// projecten en foto's staan in de browser (localStorage / IndexedDB) en gaan nergens heen.
+// projecten en foto's staan in de browser (IndexedDB) en gaan nergens heen.
 const CACHE = 'zaagplanner-v1';
 const APP = ['./', 'index.html', 'met-excel/index.html', 'timer.html', 'timer.webmanifest', 'js/timer.js', 'icons/timer-180.png', 'icons/timer-192.png', 'icons/timer-512.png','manifest.webmanifest', 'css/app.css', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'zaagplanner-pictogram.png',
   'js/geom.js', 'js/parts.js', 'js/materials.js', 'js/dxfimport.js', 'js/pdfimport.js', 'js/nest.js', 'js/layout.js', 'js/render.js', 'js/store.js', 'js/fotos.js',

@@ -17,6 +17,11 @@ ZP.drawings = (function () {
     'led-groef': { t: 'LED-groef', s: () => W('M20 34h120v24H20z') + grain(26, 116, [42, 50]) + `<rect class="dw-led" x="118" y="56" width="14" height="4" rx="1"/>` + K('M116 58v-6h18v6') + `<path class="dw-ray" d="M125 62l-8 18M125 62l0 20M125 62l8 18"/>` + T(70, 88, 'groef onder de neus') },
     'inkeping-spil': { t: 'Inkeping rond spil', s: () => W('M14 24h132v52H62a14 14 0 0 0-28 0H14z') + grain(20, 140, [36, 48, 60]) + `<rect class="dw-wood2" x="36" y="62" width="24" height="24"/>` + K('M62 76a14 14 0 0 0-28 0') + T(100, 94, 'uitgezaagd rond spil') },
     'bloktrede': { t: 'Bloktrede', s: () => W('M24 30h112v44H24z') + grain(30, 130, [40, 50, 60, 66]) + K('M24 52h112') + T(80, 90, 'dikke, verlijmde trede') },
+    // bloktrede in verstek: trede en stootbord even dik, voorhoek 45° in verstek (nerf haaks op elkaar = de naad is goed te zien)
+    'bloktrede-verstek': { t: 'Bloktrede in verstek', s: () => W('M14 20h112l-22 22H14z') + W('M126 20v70h-22V42z')
+      + `<path class="dw-grain" d="M20 27h94M20 35h78M111 46v40M119 38v48"/>`
+      + K('M104 42l22-22') + L('M114 20a12 12 0 0 0 3.5 8.5') + T(112, 14, '45°', 'end')
+      + T(56, 64, 'trede en stootbord') + T(56, 76, 'even dik, in verstek') },
     'overzettrede': { t: 'Overzettrede', s: () => `<path class="dw-wood2" d="M20 52h110v14H20z"/>` + W('M14 38h126v14H14z') + grain(20, 132, [44]) + K('M14 38h126v14') + T(66, 84, 'nieuwe trede over de oude') },
     'trede-staal': { t: 'Trede op stalen trap', s: () => W('M18 34h124v18H18z') + grain(24, 136, [42]) + `<path class="dw-metal" d="M30 52h16v34H30zM114 52h16v34h-16z"/>` + K('M38 30v26M122 30v26') + T(80, 96, 'bevestigen op staal') },
     'wand-scriben': { t: 'Wandaansluiting scriben', s: () => `<path class="dw-wall" d="M10 10h18c-6 14 4 26-2 40s6 26 0 40H10z"/>` + W('M30 14c-6 14 4 26-2 40s6 26 0 34h100V14z') + grain(40, 124, [30, 50, 70]) + K('M30 14c-6 14 4 26-2 40s6 26 0 34') + T(86, 96, 'passend tegen scheve wand') },
@@ -43,7 +48,7 @@ ZP.drawings = (function () {
   // automatisch een tekening kiezen op basis van de naam van de bewerking
   const AUTO = [
     [/neus.*(afrond|radius)/i, 'neus-rond'], [/neus.*(profiel|ojief|halfrond)/i, 'neus-profiel'], [/antislipgroe/i, 'antislip-groef'], [/antislip/i, 'antislip-profiel'],
-    [/led|verlicht/i, 'led-groef'], [/inkeping|uitspar/i, 'inkeping-spil'], [/bloktrede/i, 'bloktrede'], [/overzet/i, 'overzettrede'], [/staal|stalen/i, 'trede-staal'],
+    [/led|verlicht/i, 'led-groef'], [/inkeping|uitspar/i, 'inkeping-spil'], [/verstek/i, 'bloktrede-verstek'], [/bloktrede/i, 'bloktrede'], [/overzet/i, 'overzettrede'], [/staal|stalen/i, 'trede-staal'],
     [/scrib|wandaansl/i, 'wand-scriben'], [/afschuin/i, 'boom-afschuinen'], [/ophang|bevestiging boom/i, 'boom-ophanging'], [/smetplank/i, 'smetplank'],
     [/spil.*(verlijm|lagen)/i, 'spil-verlijmd'], [/spil.*draai|gedraaide spil/i, 'spil-gedraaid'], [/spil.*profil/i, 'spil-geprofileerd'], [/spilkop|kop maken/i, 'spilkop'],
     [/pen|gatverbinding/i, 'pen-gat'], [/inlaten|voet stellen/i, 'spil-inlaten'], [/buig|gebogen/i, 'leuning-gebogen'], [/namaken|replica/i, 'leuning-namaken'],
@@ -229,5 +234,26 @@ ZP.drawings = (function () {
     return `<svg class="dw ${cls}" viewBox="0 0 160 100" aria-hidden="true"><path class="dw-wall" d="M8 4h20v92H8z"/>${arm}${W(`M${lx} 14a22 22 0 1 1-.1 0z`)}${grain(lx - 16, lx + 16, [28, 38])}</svg>`;
   }
 
-  return { LIB, keyFor, svg, forBew, spijl, shrink, plan, aanzicht, profiel, drager, boom, kantPlan, woodColor, list: () => Object.entries(LIB).map(([k, v]) => [k, v.t]) };
+  // witte (of doorzichtige) rand rond een afbeelding wegsnijden, zodat het logo precies op de kantlijn begint
+  function trim(src) {
+    return new Promise((res) => {
+      if (!/^data:image\/(png|jpe?g|webp)/i.test(src || '')) return res(src);
+      const img = new Image();
+      img.onload = () => {
+        const w = img.width, h = img.height, c = document.createElement('canvas'); c.width = w; c.height = h;
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0);
+        const d = g.getImageData(0, 0, w, h).data, inkt = (i) => d[i] < 235 || d[i + 1] < 235 || d[i + 2] < 235;
+        let x0 = w, y0 = h, x1 = -1, y1 = -1;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (inkt((y * w + x) * 4)) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        if (x1 < 0 || (x0 === 0 && y0 === 0 && x1 === w - 1 && y1 === h - 1)) return res(src);
+        const o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1;
+        const og = o.getContext('2d'); og.fillStyle = '#fff'; og.fillRect(0, 0, o.width, o.height); og.drawImage(c, -x0, -y0);
+        res(o.toDataURL('image/jpeg', 0.9));
+      };
+      img.onerror = () => res(src);
+      img.src = src;
+    });
+  }
+
+  return { LIB, keyFor, svg, forBew, spijl, shrink, trim,plan, aanzicht, profiel, drager, boom, kantPlan, woodColor, list: () => Object.entries(LIB).map(([k, v]) => [k, v.t]) };
 })();

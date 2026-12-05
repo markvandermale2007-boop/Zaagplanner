@@ -5,7 +5,10 @@ ZP.nest = (function () {
   const G = ZP.geom, M = ZP.materials;
 
   // ---------- stukken (wat er werkelijk uit de plank moet komen) ----------
-  function kerfOf(type, S) { return (S.kerf[type] !== undefined ? S.kerf[type] : S.kerf.overig) || 0; }
+  // Zaagsnede 0 (bv. spillen) = delen tegen elkaar. Nooit echt 0: anders ziet collides (afstand < zaagsnede) overlap niet
+  // en komen delen op elkaar te liggen.
+  const MIN_KERF = 0.5;
+  function kerfOf(type, S) { return Math.max(MIN_KERF, +(S.kerf[type] !== undefined ? S.kerf[type] : S.kerf.overig) || 0); }
 
   // Een te breed onderdeel in stroken (lamellen) zagen en daarna verlijmen: elke strook staat los op de zaaglijst.
   // Stroken zo breed als de breedste plank toelaat, plus één reststrook (minstens MIN_REST breed).
@@ -646,5 +649,5 @@ ZP.nest = (function () {
     return { group, variant: variantKey || 'hout', rectMode, chosen, alternatives: results, stocks, problems };
   }
 
-  return { buildPieces, panelsFor, canUse, findPosition, commit, newBoard, decode, run, optimizeGroup, groupsOf, materialOf, stocksFor, boardStats, remnantsOf, collides, inBoard, polyAt, VARIANTS, kerfOf, lamellae };
+  return { buildPieces, panelsFor, canUse, findPosition, commit, newBoard, decode, run, optimizeGroup, groupsOf, materialOf, stocksFor, boardStats, remnantsOf, collides, inBoard, polyAt, VARIANTS, kerfOf, lamellae, MIN_KERF };
 })();

@@ -129,7 +129,12 @@ main { padding: 28px 34px 60px; max-width: 1480px; }
 .uv-staal { display: block; height: 54px; border-radius: 8px; background-size: cover; background-position: center; border: 1px solid rgba(0,0,0,.08); overflow: hidden; }
 .uv-tegel.opt .uv-staal { background: var(--surface-2); display: grid; place-items: center; } .uv-tegel.opt .uv-staal svg, .uv-tegel.opt .uv-staal img { max-width: 100%; max-height: 52px; }
 .uv-tegels.klein .uv-tegel { width: 104px; } .uv-tegels.klein .uv-staal { height: 44px; }
-.uv-tbl th { font-weight: 600; text-align: left; } .uv-tbl td select { max-width: 100%; }
+.uv-tbl th { font-weight: 600; text-align: left; }
+/* vaste kolombreedtes (table-layout: fixed): lange namen afbreken in plaats van over de volgende kolom heen lopen */
+table.tbl.uv-tbl tbody th, table.tbl.uv-tbl tbody td { white-space: normal; }
+.uv-optlijst th:nth-child(1) { width: 34%; } .uv-optlijst th:nth-child(2) { width: 130px; } .uv-optlijst th:nth-child(4) { width: 100px; } .uv-optlijst th:nth-child(5) { width: 44px; }
+.uv-optlijst td label { display: flex; gap: 6px; align-items: flex-start; } .uv-optlijst td label input { flex: none; margin-top: 2px; }
+.uv-tbl td select { max-width: 100%; }
 .uv-tbl select.set, .uv-selbar select.set { border-color: var(--accent-2); box-shadow: inset 3px 0 0 var(--accent-2); }
 .uv-eigen, .uv-e { color: var(--accent); } .uv-eigen { font-weight: 400; }
 .uv-kantadd, .uv-add { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line-strong); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -1151,6 +1156,8 @@ main { padding-top: calc(28px + env(safe-area-inset-top, 0px)); }
 @media (max-width: 1023px) {
   .pcard2 > .tbl.ptable, .pcard2 > .tblwrap, .mlsub > .tbl.mltable { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .mlsub { margin-left: 0; }
+  /* liever passen dan schuiven: tekstvelden in de prijstabellen mogen smaller worden */
+  .pcard2 .ptable input.w8, .pcard2 .ptable input.w16 { width: 100%; min-width: 5.5em; }
 }
 .grid2 > fieldset { min-width: 0; overflow-x: auto; }
 
@@ -1321,7 +1328,11 @@ main { padding-top: calc(28px + env(safe-area-inset-top, 0px)); }
 .afdkaart h3 { margin: 0 0 8px; } .afd-vink { display: block; margin: 4px 0; } .afd-vink.sub { margin-left: 26px; font-size: 13px; }
 .afd-knop { width: 100%; justify-content: center; margin-top: 10px; } .afd-intern { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
 .off-tbl input.off-oms { width: 100%; } .off-teksten { display: grid; gap: 8px; } .off-tekst { display: grid; gap: 3px; font-size: 13px; } .off-tekst textarea { width: 100%; resize: vertical; }
-.op-oms { margin: 6px 0 14px; padding-left: 18px; } .op-oms li { margin: 2px 0; } .op-prijs { margin-top: 8px; } .op-tekst { margin: 10px 0 0; } .op-groet { margin-top: 18px; }
+.op-oms { margin: 10px 0 20px; padding-left: 18px; } .op-oms li { margin: 3px 0; } .op-prijs { margin-top: 8px; } .op-tekst { margin: 16px 0 0; } .op-groet { margin-top: 34px; break-inside: avoid; }
+.op-kop { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; } .opprint .op-kop .bp-klant { margin: 0; } .opprint .bp-firm { text-align: left; } .opprint .bp-firm .bp-logo { margin: 0 0 10px 0; } .opprint .bp-gegevens { margin-left: 0; } .opprint h1.op-titel { font-family: inherit; font-size: 18px; letter-spacing: normal; text-transform: none; margin: 30px 0 10px; font-weight: 600; } .op-ref { display: flex; gap: 32px; flex-wrap: wrap; margin: 0 0 24px; }
+.op-lijst { margin-top: 20px; } .op-lijst ul { margin: 2px 0 0; padding-left: 16px; } .op-lijst li { margin: 1px 0; break-inside: avoid; } .op-lijst b { break-after: avoid; } .opprint .op-prijs { width: 100%; break-inside: avoid; margin: 20px 0 6px; } .opprint .op-prijs .ph th { text-align: left; }
+.off-tekst.eigen textarea { border-color: var(--accent); } .off-keuze { margin: 12px 0 4px; } .off-blok .row input { flex: 1; } .off-kop input { flex: 1; font-weight: 600; } .off-tekst > span { display: flex; align-items: center; gap: 6px; } .off-tekst .off-weg { margin-left: auto; padding: 0 6px; min-height: 0; line-height: 1.4; opacity: .55; } .off-tekst .off-weg:hover { opacity: 1; } .off-kop .off-weg { margin-left: 0; }
+@page offerte { size: A4 portrait; margin: 15mm; } @media print { .opprint { page: offerte; } }
 .sp-label { font-weight: 400; }
 .off-dubbel { color: #9a4b00; margin-top: 3px; }
 /* begroting: blok "Maken van de trap" met de onderdelen erin */
@@ -1354,3 +1365,6 @@ main { padding-top: calc(28px + env(safe-area-inset-top, 0px)); }
 .balstd-kol .tot td { border-top: 1px solid var(--line); }
 tr.spijl-std td { background: var(--surface-2); }
 @media (max-width: 1023px) { .balcard .vast .sig { white-space: normal; } }
+
+/* bewerking wijzigen (Prijzen) */
+.bwedit { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12.5px; } .bwedit > label { display: grid; gap: 2px; color: var(--muted); } .bwedit > label > input, .bwedit > label > select { width: 100%; }

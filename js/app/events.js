@@ -124,7 +124,7 @@ document.addEventListener('change', async (e) => {
   if (t.dataset.act === 'files') { const fl = [...t.files]; t.value = ''; return stageFiles(fl, t.dataset.s || null); }
   if (t.dataset.act === 'planpdf') { const fl = t.files[0]; t.value = ''; return leesPlan(fl, t.dataset.s); }
   if (t.dataset.act === 'restore') {
-    try { const d = JSON.parse(await t.files[0].text()); if (!d.projects) throw new Error('geen back-up'); if (d.fotos) { await ZP.fotos.zetAlles(d.fotos); delete d.fotos; } Object.assign(db, d); db.materials = M.normalize(db.materials || [], 'Massief'); db.matExtra = db.matExtra || []; db.subExtra = db.subExtra || []; db.settings = ZP.store.deepMerge(M.defaultSettings(), d.settings || {}); ui.msg = { text: 'Back-up teruggezet.', kind: 'ok' }; save(); }
+    try { const d = JSON.parse(await t.files[0].text()); if (!d.projects) throw new Error('geen back-up'); await ZP.store.vooraf(db); if (d.fotos) { await ZP.fotos.zetAlles(d.fotos); delete d.fotos; } Object.assign(db, d); db.materials = M.normalize(db.materials || [], 'Massief'); db.matExtra = db.matExtra || []; db.subExtra = db.subExtra || []; db.settings = ZP.store.deepMerge(M.defaultSettings(), d.settings || {}); ui.msg = { text: 'Back-up teruggezet.', kind: 'ok' }; save(); }
     catch (err) { ui.msg = { text: 'Back-up niet leesbaar: ' + err.message, kind: 'err' }; }
     return render();
   }
@@ -191,12 +191,21 @@ document.addEventListener('keydown', (e) => {
   afterEdit();
 });
 // opslaan mislukt (bv. browseropslag vol): niet stil laten gebeuren
-ZP.store.onError = (err) => { ui.msg = { text: 'Opslaan is mislukt (' + (err && err.name === 'QuotaExceededError' ? 'browseropslag vol' : err && err.message) + '). Maak een back-up via Projecten en verwijder oude projecten.', kind: 'err' }; render(); };
+ZP.store.onError = (err) => { ui.msg = { text: 'Opslaan is mislukt (' + (err && err.name === 'QuotaExceededError' ? 'geen ruimte meer op de schijf' : err && err.message) + '). Laat dit venster open: de app probeert het elke halve minuut opnieuw. Download voor de zekerheid een back-up via Projecten.', kind: 'err' }; render(); };
 
 window.ZPapp = { db, ui, render, applyImport, calculate, proj, newProject, layouts, inputHash, doUndo, tabOpen, tabSluit, get tabs() { return tabs; }, folded, toggleFold };
 render();
+// een eerder ingelezen logo één keer bijsnijden (witte rand weg), zodat het links gelijk staat met de bedrijfsgegevens
+(function logoBijsnijden() {
+  const b = C().bedrijf; if (!b || !b.logo || b.logoBijgesneden) return;
+  ZP.drawings.trim(b.logo).then(src => { b.logo = src; b.logoBijgesneden = true; save(); render(); });
+})();
 // foto's komen asynchroon uit IndexedDB: daarna opnieuw tekenen
 ZP.fotos.ready.then(() => { if (ZP.fotos.aantal) render(); });
 ZP.fotos.onError = ZP.store.onError;
+if (ZP.store.melding) { ui.msg = { text: ZP.store.melding, kind: 'err' }; render(); }
+// elke week vanzelf een back-up in de gekozen back-upmap, zonder venster (zonder map gebeurt er niets)
+ZP.store.map.start().then(() => { if (ui.screen === 'projecten') render(); });
+setTimeout(() => { if (backupWeek()) backupInMap(true); }, 20000);
 // smal ↔ breed (iPad draaien): menu opnieuw opbouwen
 (function () { let smal = smalScherm(); addEventListener('resize', () => { const s = smalScherm(); if (s !== smal) { smal = s; ui.menuOpen = false; render(); } }); })();
