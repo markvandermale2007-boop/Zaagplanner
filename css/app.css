@@ -1156,8 +1156,12 @@ main { padding-top: calc(28px + env(safe-area-inset-top, 0px)); }
 @media (max-width: 1023px) {
   .pcard2 > .tbl.ptable, .pcard2 > .tblwrap, .mlsub > .tbl.mltable { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .mlsub { margin-left: 0; }
-  /* liever passen dan schuiven: tekstvelden in de prijstabellen mogen smaller worden */
+}
+/* iPad liggend (1024) en kleine laptops: prijstabellen passen in de kaart in plaats van uit te steken */
+@media (max-width: 1279px) {
   .pcard2 .ptable input.w8, .pcard2 .ptable input.w16 { width: 100%; min-width: 5.5em; }
+  .pcard2 .ptable td, .pcard2 .ptable th { padding-left: 5px; padding-right: 5px; }
+  .pcard2 .ptable .uval { white-space: nowrap; }
 }
 .grid2 > fieldset { min-width: 0; overflow-x: auto; }
 
