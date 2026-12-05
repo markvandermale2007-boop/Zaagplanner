@@ -305,7 +305,8 @@ function uvOpties(p, r, sid = '') {
   const lijst = aan.map(bw => { const b = c.bewerkingen.find(x => x.id === bw.id); if (!b) return '';
     return `<tr><th>${esc(b.naam)}${!sid && bw.trap && stairOf(p, bw.trap) ? ` <span class="muted small">trap ${stairCode(p, bw.trap)}</span>` : ''}${bw.parts && bw.parts.length ? `<div class="muted small">op ${bw.parts.length} ${bw.parts.length === 1 ? 'onderdeel' : 'onderdelen'}</div>` : ''}</th>
       <td><input class="w4 num" data-bind="bbew" data-k="${bw.key}" value="${String(bw.n || '').replace('.', ',')}"> <span class="muted small">${esc(b.eenheid.replace(/^per /, ''))}</span></td>
-      <td><label class="small" title="Niet in het totaal: als meerprijs onder het totaal op de offerte"><input type="checkbox" data-bind="uvbewoptie" data-k="${bw.key}" ${bw.optie ? 'checked' : ''}> alleen als optie op de offerte</label></td>
+      <td><label class="small" title="Niet in het totaal: als meerprijs onder het totaal op de offerte"><input type="checkbox" data-bind="uvbewoptie" data-k="${bw.key}" ${bw.optie ? 'checked' : ''}> alleen als optie op de offerte</label>
+        <label class="small" title="Telt mee in het totaal, maar staat niet als aparte regel op de offerte: het bedrag zit in de prijs van de trap"><input type="checkbox" data-bind="uvbewintrap" data-k="${bw.key}" ${bw.inTrap ? 'checked' : ''}> in de trapprijs, niet apart op de offerte</label></td>
       <td class="num">${eur((+bw.n || 0) * bewPrijs(b))}</td><td><button class="ghost small" data-act="bbewdel" data-v="${bw.key}" title="Weghalen">✕</button></td></tr>`; }).join('');
   return wrap(`${head}${tegels}
     ${lijst ? `<table class="tbl compact uv-tbl uv-optlijst"><thead><tr><th>Gekozen</th><th>Aantal</th><th></th><th class="num">Prijs</th><th></th></tr></thead><tbody>${lijst}</tbody></table>` : ''}
@@ -403,7 +404,9 @@ CHANGE.push(function change_uitvoering(b, t, p) {
     case 'uvzelf': { const z = B.zelf = B.zelf || {}; if (t.checked) z[t.dataset.k] = true; else delete z[t.dataset.k]; break; }
     case 'uvspiltr': { const m = B.spilTreden = B.spilTreden || {}; if (t.value.trim() === '') delete m[t.dataset.id]; else m[t.dataset.id] = Math.max(0, Math.round(parseFloat(t.value.replace(',', '.')) || 0)); break; }
     case 'uvdrager': if (t.value) B.drager = Object.assign(B.drager || { deel: 1 }, { id: t.value }); else delete B.drager; break;
-    case 'uvbewoptie': { const bw = (B.bew || []).find(x => x.key === t.dataset.k); if (bw) { if (t.checked) bw.optie = true; else delete bw.optie; } break; }
+    case 'uvbewoptie': { const bw = (B.bew || []).find(x => x.key === t.dataset.k); if (bw) { if (t.checked) { bw.optie = true; delete bw.inTrap; } else delete bw.optie; } break; }
+    // in de trapprijs: telt mee in het totaal, maar geen eigen regel op de offerte (offerteBedragen)
+    case 'uvbewintrap': { const bw = (B.bew || []).find(x => x.key === t.dataset.k); if (bw) { if (t.checked) { bw.inTrap = true; delete bw.optie; } else delete bw.inTrap; } break; }
     default: return false;
   }
 });

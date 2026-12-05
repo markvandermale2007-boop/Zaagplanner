@@ -138,7 +138,8 @@ function specLijst(p, r) {
 // ---------- offerte ----------
 function offerteBedragen(p, r) {
   const t = r.tot, f = t.sub > 0 ? t.excl / t.sub : 1, lines = r.secs.flatMap(s => s.lines);
-  const extra = lines.filter(l => /^bew(:|$)/.test(l.key) && l.def > 0).map(l => ({ label: l.label, excl: l.def * f }));
+  // bewerkingen als eigen regel, behalve "in de trapprijs" (bw.inTrap, Uitvoering): die zitten in het bedrag van de trap
+  const extra = lines.filter(l => /^bew(:|$)/.test(l.key) && l.def > 0 && !(l.extra && l.extra.bew && l.extra.bew.inTrap)).map(l => ({ label: l.label, excl: l.def * f }));
   const eigen = (p.begroting.offRegels || []).filter(x => (x.oms || '').trim() || +x.bedrag).map(x => ({ label: x.oms || 'Extra', excl: +x.bedrag || 0, eigen: true }));
   const trap = t.excl - extra.reduce((a, x) => a + x.excl, 0), excl = t.excl + eigen.reduce((a, x) => a + x.excl, 0), btwBedrag = excl * t.btw;
   return { trap, extra, eigen, excl, btw: t.btw, btwBedrag, incl: excl + btwBedrag };
